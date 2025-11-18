@@ -5,23 +5,28 @@ from base64 import b64encode as b64e, b64decode as b64d
 
 class Shamir:
     "Simple Shamir's Secret Sharing implementation with VSS using Feldman's Scheme"
-    def __init__(self, secret: bytes | None = None, n: int | None = None, k: int | None = None) -> None:
+    def __init__(self, secret: bytes | None = None, n: int | None = None, k: int | None = None, feldman_support: bool = True) -> None:
         "inits a Shamir instance. secret is data to be shared, n - total number of shares, k - minimum number of shares to recover the secret"
         if k and n and k > n:
             raise ValueError("k > n secret irrecoverable")
         self.__coefficients = []
         self.__shares = []
-        if secret != None:
+        self.__feldman_support = feldman_support
+        if secret:
             self.__secret = bytes_to_long(secret)
             self.__coefficients.append(self.__secret)
             print('Generating primes...')
-            self.__p, self.__q = self.__safePrime(max(self.__secret.bit_length()+64, 1024))
+            if self.__feldman_support:
+                self.__p, self.__q = self.__safePrime(max(self.__secret.bit_length()+64, 1024))
+            else:
+                self.__q = getPrime(self.__secret.bit_length()+64)
             self.__n = n if n else 0
             self.__k = k if k else 0
             print('Generating shares...')
             self.__generate_coefs()
             self.__generate_shares()
-            self.__compute_generator()
+            if self.__feldman_support:
+                self.__compute_generator()
 
     def __safePrime(self, len: int) -> tuple:
         "generates safe prime p and q such that p = 2 * q + 1"
@@ -39,16 +44,22 @@ class Shamir:
             if self.__g != 1:
                 return
 
-    def compute_commitments(self):
+    def compute_commitments(self) -> list:
         "generates and returns a list of commitments used when verifying share"
+        if not self.__feldman_support:
+            raise ValueError("Can't compute commitments if feldman support is disabled")
         return [pow(self.__g, coef, self.__p) for coef in self.__coefficients]
 
     def set_commitments(self, commitments: list) -> None:
         "Sets commitments list used in verifying validity of a share using Feldman's Scheme"
+        if not self.__feldman_support:
+            raise ValueError("Can't compute commitments if feldman support is disabled")
         self.__commitments = commitments
 
     def verify_share(self, raw_share: str | None = None, filename: str | None = None) -> bool:
         "Verifies the share using Feldman's Scheme"
+        if not self.__feldman_support:
+            raise ValueError("Can't compute commitments if feldman support is disabled")
         if raw_share:
             share = self.__parse_share(raw_share)
         elif filename:
@@ -95,11 +106,19 @@ class Shamir:
 
     def get_public(self) -> dict:
         "Exports public data like prime, nr of shares and the threshold in dict/json format"
-        return {'p': self.__p, 'k': self.__k, 'q': self.__q, 'g': self.__g}
+        base_dict = {'k': self.__k, 'q': self.__q}
+        if self.__feldman_support:
+            base_dict['p'] = self.__p
+            base_dict['g'] = self.__g
+
+        return base_dict
 
     def set_public(self, public_data: dict) -> None:
         "This method sets public data like the finite field(prime p) and threshold k. Alternativ to loading it from a json file using load_public method. Finite field should use key p and threshold key k"
-        fields = ['p', 'q', 'g', 'k']
+        fields = ['q', 'k']
+        if self.__feldman_support:
+            fields.append('p')
+            fields.append('g')
         for field in fields:
             if field in public_data:
                 setattr(self, f'_{Shamir.__name__}__{field}', public_data[field])
@@ -115,7 +134,10 @@ class Shamir:
 
     def export_public(self, filename: str) -> None:
         "exports public data in a json format. data like prime number, total number of shares and minimum number of shares to reconstruct the secret aka threshold. Required at reconstruction"
-        public_data = {'p': self.__p, 'k': self.__k, 'q': self.__q, 'g': self.__g}
+        public_data = {'k': self.__k, 'q': self.__q}
+        if self.__feldman_support:
+            public_data['p'] = self.__p
+            public_data['g'] = self.__g
         with open(filename, 'w') as f:
             json.dump(public_data, f)
 
@@ -158,6 +180,7 @@ if __name__ == '__main__':
     shamir = Shamir(b'top secret data', n=100, k=5)
     shamir.export_public('public.json')
     shares = shamir.get_shares()
+    shamir.export_shares(template='share{}.dat')
     commitments = shamir.compute_commitments()
     with open('commits.json', 'w') as f:
         json.dump(commitments, f)

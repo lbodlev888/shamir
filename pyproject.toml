@@ -3,10 +3,10 @@ requires = ["setuptools>=61.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "shamir-lbodlev"                # Must be unique on PyPI
-version = "0.2.1"                         # Semantic versioning
+name = "shamir-lbodlev"
+version = "0.2.2"
 description = "Simple implementation of Shamir's Secret Sharing scheme"
-readme = "README.md"                      # Markdown or reStructuredText
+readme = "README.md"
 requires-python = ">=3.8"
 license = { text = "MIT" }
 
@@ -14,7 +14,7 @@ authors = [
 	{ name = "Bodlev Laurentiu", email = "lbodlev888@gmail.com" }
 ]
 
-keywords = ["shamir", "implementation", "secret-sharing"]  # Helps with PyPI search
+keywords = ["shamir", "implementation", "secret-sharing"]
 classifiers = [
 	"Programming Language :: Python :: 3",
 	"License :: OSI Approved :: MIT License",

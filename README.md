@@ -13,7 +13,7 @@ A lightweight and robust **Python implementation of Shamir’s Secret Sharing Sc
 - Reconstruct secrets using only the threshold number of shares
 - Support for both file-based and variable-based workflows
 - Human-readable share export/import (Base64)
-- Verifiable shares using Feldman's VSS scheme with commitments
+- Verifiable shares using Feldman's VSS scheme with commitments **(can be disabled)**
 - Simple and intuitive API
 - MIT License for flexible use
 
@@ -32,6 +32,23 @@ pip install shamir-lbodlev
 ```python
 from shamir import Shamir
 ```
+
+### Disabling Feldman's Verifiable Secret Sharing (optional)
+
+By default, Feldman's VSS is enabled (commitments are generated, a safe prime `p = 2q+1` is used, and a generator `g` is computed).  
+If you do **not** need share verifiability and want slightly faster share generation (especially for very large `n` or small secrets), you can disable it:
+
+```python
+shamir = Shamir(secret=b"My secret message", n=5, k=3, feldman_support=False)
+```
+
+When `feldman_support=False`:
+- No commitments are computed
+- Only a regular prime `q` is generated (no safe prime `p`)
+- Methods related to verification (`compute_commitments`, `set_commitments`, `verify_share`) will raise an error
+- Public data no longer contains `p` or `g`
+
+All other functionality (splitting, reconstruction) remains identical.
 
 ### Example 1: File-Based Workflow
 
@@ -147,15 +164,16 @@ print(secret.decode())  # Output: My secret message
 
 ## API Reference
 
-### `Shamir(secret: bytes | None = None, n: int | None = None, k: int | None = None)`
+### `Shamir(secret: bytes | None = None, n: int | None = None, k: int | None = None, feldman_support: bool = True)`
 
 Initializes a Shamir instance for splitting or recovering a secret.
 
-| Parameter | Type              | Description                                                |
-|-----------|-------------------|------------------------------------------------------------|
-| `secret`  | `bytes`, optional | The secret to split (as bytes).                            |
-| `n`       | `int`, optional   | Total number of shares to generate.                        |
-| `k`       | `int`, optional   | Minimum number of shares needed to reconstruct the secret. |
+| Parameter         | Type              | Description                                                                 |
+|-------------------|-------------------|-----------------------------------------------------------------------------|
+| `secret`          | `bytes`, optional | The secret to split (as bytes).                                             |
+| `n`               | `int`, optional   | Total number of shares to generate.                                         |
+| `k`               | `int`, optional   | Minimum number of shares needed to reconstruct the secret.                  |
+| `feldman_support` | `bool`, optional  | Enable/disable Feldman's Verifiable Secret Sharing (default: `True`).       |
 
 **Raises**: `ValueError` if `k > n`.
 
@@ -175,7 +193,7 @@ print(secret.decode())
 
 ### `export_public(filename: str) -> None`
 
-Exports public parameters (`p`, `q`, `g`, `k`) to a JSON file.
+Exports public parameters (`p`, `q`, `g`, `k` when Feldman's VSS is enabled; otherwise only `q`, `k`) to a JSON file.
 
 **Example**:
 ```python
@@ -197,12 +215,11 @@ recoverer.load_public("public.json")
 
 ### `get_public() -> dict`
 
-Returns public parameters (`p`, `q`, `g`, `k`) as a dictionary.
+Returns public parameters (`p`, `q`, `g`, `k` when Feldman's VSS is enabled) as a dictionary.
 
 **Example**:
 ```python
 public_data = shamir.get_public()
-# Returns: {'p': <prime>, 'q': <Sophie Germain prime>, 'g': <generator>, 'k': <threshold>}
 ```
 
 ---
@@ -264,7 +281,8 @@ recoverer.set_shares(shares[:3])  # Use first 3 shares
 
 ### `compute_commitments() -> list`
 
-Generates and returns a list of commitments for verifying shares using Feldman's VSS scheme.
+Generates and returns a list of commitments for verifying shares using Feldman's VSS scheme.  
+**Raises** `ValueError` if `feldman_support=False`.
 
 **Example**:
 ```python
@@ -275,7 +293,8 @@ commitments = shamir.compute_commitments()
 
 ### `set_commitments(commitments: list) -> None`
 
-Sets the list of commitments used for verifying shares with Feldman's VSS scheme.
+Sets the list of commitments used for verifying shares with Feldman's VSS scheme.  
+**Raises** `ValueError` if `feldman_support=False`.
 
 **Example**:
 ```python
@@ -288,7 +307,8 @@ recoverer.set_commitments(commitments)
 
 Verifies the validity of a share using Feldman's VSS scheme. Requires commitments to be set. Provide either a raw Base64-encoded share string or a filename.
 
-Returns `True` if valid; raises `ValueError` if invalid or no input mode specified.
+Returns `True` if valid; raises `ValueError` if invalid or no input mode specified.  
+**Raises** `ValueError` if `feldman_support=False`.
 
 **Example**:
 ```python
@@ -302,7 +322,7 @@ except ValueError:
 ## Security Notes
 
 - Shares are generated using a cryptographically secure random number generator (`secrets.token_bytes`).
-- The finite field is defined by a large safe prime `p = 2q + 1` (where `q` is also prime) to ensure security.
+- The finite field is defined by a large safe prime `p = 2q + 1` (where `q` is also prime) to ensure security **when Feldman's VSS is enabled**.
 - Feldman's VSS allows verification of shares without revealing the secret, using discrete logarithm commitments in the subgroup of order `q` modulo `p`.
 - Ensure shares and commitments are stored securely, as any `k` valid shares can reconstruct the secret.
 - The implementation uses `pycryptodome` for secure prime generation and number conversions.
@@ -310,7 +330,7 @@ except ValueError:
 ## How It Works
 
 1. **Splitting**: The secret is converted to an integer and used as the constant term of a random polynomial of degree `k-1` in a finite field modulo `q`. Shares are points `(x, y)` on this polynomial.
-2. **Verification**: Using Feldman's VSS, commitments to the polynomial coefficients are generated modulo `p`. Each share can be verified against these commitments without revealing the secret.
+2. **Verification**: Using Feldman's VSS (when enabled), commitments to the polynomial coefficients are generated modulo `p`. Each share can be verified against these commitments without revealing the secret.
 3. **Reconstruction**: Using Lagrange interpolation modulo `q`, the secret is recovered from at least `k` shares.
 4. **Storage**: Shares can be exported to files or handled as variables, with public parameters and commitments stored separately.
 
